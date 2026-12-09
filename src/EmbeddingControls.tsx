@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from "react";
-import {Alert, Button, Stack, Typography} from "@mui/material";
+import {Alert, Button, Snackbar, Stack, Tooltip, Typography} from "@mui/material";
 import {EmbeddingCount, useEmbeddingsApi} from "./dataAccess/workerApi/useEmbeddingsApi";
 
 export const EmbeddingControls = ({total, eligible}: {total: number; eligible: number}) => {
@@ -44,17 +44,19 @@ export const EmbeddingControls = ({total, eligible}: {total: number; eligible: n
         }
     };
 
-    return <Stack spacing={1} sx={{px: 1, pb: 1}}>
-        <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
-            <Typography aria-live="polite">
-                {counts ? `Embeddings: ${counts.ready} ready / ${eligible} bookmarks with summaries (${total} total); ${counts.pending} pending, ${counts.error} errors${counts.ready !== eligible ? " — count mismatch" : ""}` : error ? "Embedding counts unavailable" : "Loading embedding counts..."}
-            </Typography>
+    return <Stack spacing={0.5} sx={{px: 1, py: 0.5, minWidth: 0}}>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            <Tooltip describeChild title={`${eligible} of ${total} bookmarks have summaries. Counts do not guarantee embeddings are current.`}>
+                <Typography variant="body2" aria-live="polite">
+                    {counts ? `Embeddings: ${counts.ready}/${total}${counts.pending ? ` · ${counts.pending} pending` : ""}${counts.error ? ` · ${counts.error} failed` : ""}` : error ? "Embeddings unavailable" : "Embeddings: …"}
+                </Typography>
+            </Tooltip>
             <Button variant="outlined" size="small" disabled={updating} onClick={() => void queueUpdate()}>
                 {updating ? "Queuing..." : "Update Embeddings"}
             </Button>
         </Stack>
-        {queued && <Typography variant="body2">Embedding update queued. Counts refresh automatically; check worker logs for completion.</Typography>}
-        {error && <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setRefresh(value => value + 1)}>Retry</Button>}>Embedding counts: {error}</Alert>}
-        {updateError && <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => void queueUpdate()}>Retry</Button>}>{updateError}</Alert>}
+        {error && <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setRefresh(value => value + 1)}>Retry</Button>}>Count failed: {error}</Alert>}
+        {updateError && <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => void queueUpdate()}>Retry</Button>}>Update failed: {updateError}</Alert>}
+        <Snackbar open={queued} autoHideDuration={4000} onClose={() => setQueued(false)} message="Embedding update queued" />
     </Stack>;
 };

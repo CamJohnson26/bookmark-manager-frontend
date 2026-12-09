@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import "./App.css";
 import { gql, useQuery } from "@apollo/client";
-import { GridRowsProp, GridColDef, DataGrid } from "@mui/x-data-grid";
+import { GridRowsProp, GridColDef, DataGrid, GridFooter, GridFooterContainer, GridFilterModel } from "@mui/x-data-grid";
 import {MarkdownRenderer} from "./MarkdownRenderer";
 import LoginButton from "./LoginButton";
 import {useAuth0} from "@auth0/auth0-react";
@@ -28,27 +28,23 @@ const URL_QUERY = gql`
 
 function App() {
   const { data, refetch } = useQuery(URL_QUERY);
-  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [similarId, setSimilarId] = useState<number | null>(null);
-
-  useEffect(() => {
-    const handleResize = () => setWindowWidth(window.innerWidth);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   const urls = data?.url || [];
 
   const rows: GridRowsProp<Bookmark> = urls;
+  const eligible = urls.filter((item: Bookmark) => item.summary?.trim()).length;
+  const total = urls.length;
+  const GridFooterWithEmbeddings = useMemo(() => function GridFooterWithEmbeddings() {
+    return <GridFooterContainer sx={{flexWrap: 'wrap'}}>
+      <EmbeddingControls total={total} eligible={eligible} />
+      <GridFooter sx={{borderTop: 0, flex: '1 1 auto'}} />
+    </GridFooterContainer>;
+  }, [total, eligible]);
 
-  // Calculate Summary column width based on screen size
-  // Reserve space for other columns: ID(120) + Title(500) + URL(300) + Created At(150) + Actions(300) = 1370px
-  // Use remaining space for Summary, with minimum of 300px and maximum based on screen width
-  const summaryWidth = Math.max(300, windowWidth - 1370 - 100); // 100px for padding/scrollbar
-
-  const columns: GridColDef<Bookmark>[] = [
+  const columns = useMemo<GridColDef<Bookmark>[]>(() => [
     { field: "id", headerName: "ID", width: 120, resizable: true, filterable: true },
-    { field: "title", headerName: "Title", width: 500, resizable: true , filterable: true, 
+    { field: "title", headerName: "Title", width: 400, resizable: true, filterable: true,
       renderCell: (params) => (
         <div style={{ whiteSpace: 'normal', wordWrap: 'break-word', lineHeight: '1.2' }}>
           {params.value}
@@ -57,7 +53,7 @@ function App() {
     },
     { field: "url", headerName: "URL", width: 300, resizable: true, filterable: true,
       renderCell: (params) => (<a href={params.row.url}>{params.row.url}</a>)},
-    { field: "summary", headerName: "Summary", width: summaryWidth, resizable: true, filterable: true,
+    { field: "summary", headerName: "Summary", flex: 1, minWidth: 380, resizable: true, filterable: true,
       renderCell: (params) => (
         <MarkdownRenderer content={params.value} />
       )
@@ -67,15 +63,18 @@ function App() {
       renderCell: (params) => (<ResummarizeButton url={params.row.url} />)},
     { field: "similar", headerName: "", width: 150, sortable: false, filterable: false,
       renderCell: (params) => (<Button variant="outlined" size="small" disabled={!params.row.summary?.trim()} onClick={() => setSimilarId(params.row.id)}>Find similar</Button>)},
-  ];
+  ], []);
   const { isAuthenticated } = useAuth0();
   const [searchText, setSearchText] = useState("");
-  const [appliedSearchText, setAppliedSearchText] = useState("");
+  const [filterModel, setFilterModel] = useState<GridFilterModel>({items: [], quickFilterValues: []});
 
-  const handleSearch = () => setAppliedSearchText(searchText.trim());
+  const handleSearch = () => {
+    const query = searchText.trim();
+    setFilterModel(current => ({...current, quickFilterValues: query ? [query] : []}));
+  };
   const handleClearSearch = () => {
     setSearchText("");
-    setAppliedSearchText("");
+    setFilterModel(current => ({...current, quickFilterValues: []}));
   };
 
   return (
@@ -94,12 +93,11 @@ function App() {
                   fullWidth
                 />
                 <Button variant="contained" onClick={handleSearch}>Search</Button>
-                <Button variant="outlined" onClick={handleClearSearch} disabled={!searchText && !appliedSearchText}>
+                <Button variant="outlined" onClick={handleClearSearch} disabled={!searchText && !filterModel.quickFilterValues?.length}>
                   Clear
                 </Button>
                 <Button variant="outlined" onClick={() => refetch()}>Refresh</Button>
               </Stack>
-              <EmbeddingControls total={urls.length} eligible={urls.filter((item: Bookmark) => item.summary?.trim()).length} />
               <SimilarBookmarksDrawer
                 bookmark={urls.find((item: Bookmark) => item.id === similarId) || null}
                 bookmarks={urls}
@@ -108,17 +106,29 @@ function App() {
               <DataGrid
                   rows={rows}
                   columns={columns}
+                  slots={{footer: GridFooterWithEmbeddings}}
+                  density="compact"
                   getRowHeight={() => 'auto'}
-                  filterModel={{
-                    items: [],
-                    quickFilterValues: appliedSearchText ? [appliedSearchText] : [],
-                  }}
+                  filterModel={filterModel}
+                  onFilterModelChange={setFilterModel}
                   initialState={{
                     sorting: {
                       sortModel: [{ field: "id", sort: "desc" }],
                     },
                   }}
-                  style={{flex: 1}}
+                  sx={{
+                    flex: 1,
+                    fontSize: '0.8125rem',
+                    lineHeight: 1.3,
+                    '& .MuiDataGrid-cell, & .MuiDataGrid-columnHeader': {paddingInline: '6px'},
+                    '& .MuiDataGrid-cell .MuiButton-sizeSmall': {minHeight: 24, paddingBlock: '1px', lineHeight: 1.4},
+                    '& .summary-markdown h1': {fontSize: '1.3em'},
+                    '& .summary-markdown h2': {fontSize: '1.2em'},
+                    '& .summary-markdown :is(h3, h4, h5, h6)': {fontSize: '1.1em'},
+                    '& .summary-markdown :is(blockquote, pre)': {marginBlock: '0.25em'},
+                    '& .summary-markdown blockquote': {marginInline: '0.75em'},
+                    '& .summary-markdown :is(th, td)': {padding: '0.125rem 0.25rem'},
+                  }}
               />
             </>
         }
