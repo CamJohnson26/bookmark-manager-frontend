@@ -2,14 +2,15 @@ import React, { useState, useEffect } from "react";
 import "./App.css";
 import { gql, useQuery } from "@apollo/client";
 import { GridRowsProp, GridColDef, DataGrid } from "@mui/x-data-grid";
+import {MarkdownRenderer} from "./MarkdownRenderer";
 import LoginButton from "./LoginButton";
 import {useAuth0} from "@auth0/auth0-react";
 import LogoutButton from "./LogoutButton";
 import {CJDialog} from "./screens/CJDialog";
 import {ImportText} from "./utilities/ImportText";
 import {useBookmarksUpload} from "./dataAccess/workerApi/useBookmarksUpload";
-import {Button, Stack, TextField} from "@mui/material";
-import {MarkdownRenderer} from "./MarkdownRenderer";
+import {useBookmarkResummarize} from "./dataAccess/workerApi/useBookmarkResummarize";
+import {Button, Stack, TextField, Tooltip} from "@mui/material";
 
 const URL_QUERY = gql`
   query MyQuery {
@@ -27,12 +28,12 @@ interface Bookmark {
   id: number;
   url: string;
   title: string;
-  summary: string;
+  summary: string | null;
   created_at: string;
 }
 
 function App() {
-  const { data } = useQuery(URL_QUERY);
+  const { data, refetch } = useQuery(URL_QUERY);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
 
   useEffect(() => {
@@ -46,9 +47,9 @@ function App() {
   const rows: GridRowsProp<Bookmark> = urls;
 
   // Calculate Summary column width based on screen size
-  // Reserve space for other columns: ID(120) + Title(500) + URL(300) + Created At(150) = 1070px
+  // Reserve space for other columns: ID(120) + Title(500) + URL(300) + Created At(150) + Actions(150) = 1220px
   // Use remaining space for Summary, with minimum of 300px and maximum based on screen width
-  const summaryWidth = Math.max(300, windowWidth - 1070 - 100); // 100px for padding/scrollbar
+  const summaryWidth = Math.max(300, windowWidth - 1220 - 100); // 100px for padding/scrollbar
 
   const columns: GridColDef<Bookmark>[] = [
     { field: "id", headerName: "ID", width: 120, resizable: true, filterable: true },
@@ -67,6 +68,8 @@ function App() {
       )
     },
     { field: "created_at", headerName: "Created At", width: 150, resizable: true , filterable: true},
+    { field: "resummarize", headerName: "", width: 150, sortable: false, filterable: false,
+      renderCell: (params) => (<ResummarizeButton url={params.row.url} />)},
   ];
   const { isAuthenticated } = useAuth0();
   const [searchText, setSearchText] = useState("");
@@ -97,6 +100,7 @@ function App() {
                 <Button variant="outlined" onClick={handleClearSearch} disabled={!searchText && !appliedSearchText}>
                   Clear
                 </Button>
+                <Button variant="outlined" onClick={() => refetch()}>Refresh</Button>
               </Stack>
               <DataGrid
                   rows={rows}
@@ -134,6 +138,36 @@ function App() {
       </div>
   );
 }
+
+const ResummarizeButton = ({url}: {url: string}) => {
+  const {resummarize, loading, error} = useBookmarkResummarize();
+  const [queued, setQueued] = useState(false);
+
+  const handleResummarize = async () => {
+    try {
+      await resummarize(url);
+      setQueued(true);
+    } catch {
+      // The error is shown through the tooltip.
+    }
+  };
+
+  return (
+      <Tooltip title={error ?? ""}>
+        <span>
+          <Button
+              variant="outlined"
+              size="small"
+              color={error ? "error" : "primary"}
+              disabled={loading || queued}
+              onClick={handleResummarize}
+          >
+            {error ? "Failed" : loading ? "Queuing..." : queued ? "Queued" : "Resummarize"}
+          </Button>
+        </span>
+      </Tooltip>
+  );
+};
 
 const ImportTextButton = () => {
   const {postData, loading, error} = useBookmarksUpload();
