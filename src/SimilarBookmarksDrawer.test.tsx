@@ -15,6 +15,16 @@ const renderDrawer = (bookmarks = [source, good, stale]) => render(<SimilarBookm
 
 beforeEach(() => { mockApi.mockReset(); });
 
+test("includes mobile padding within the viewport width", async () => {
+    mockApi.mockResolvedValue({status: "ready", similar: [], has_more: false});
+    renderDrawer();
+    await screen.findByText("No matching current summaries found.");
+    expect(screen.getByRole("region", {name: "Similar bookmarks"})).toHaveStyle({
+        boxSizing: "border-box",
+        padding: "16px",
+    });
+});
+
 test("queues a stale source and polls, filtering stale results and paginating by raw results", async () => {
     mockApi.mockResolvedValueOnce({status: "stale"})
         .mockResolvedValueOnce({queued: true})

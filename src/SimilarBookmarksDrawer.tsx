@@ -102,7 +102,7 @@ const SimilarContent = ({bookmark, bookmarks, onClose}: {bookmark: Bookmark; boo
     const visible = results.map(result => ({result, bookmark: bookmarks.find(item => item.id === result.id)}))
         .filter(item => item.bookmark && item.bookmark.summary === item.result.summary);
 
-    return <Box sx={{width: {xs: "100vw", sm: 480}, p: 2}} role="region" aria-label="Similar bookmarks">
+    return <Box sx={{boxSizing: "border-box", width: {xs: "100vw", sm: 480}, p: 2}} role="region" aria-label="Similar bookmarks">
         <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Typography variant="h6">Similar bookmarks</Typography>
             <Button onClick={onClose}>Close</Button>
