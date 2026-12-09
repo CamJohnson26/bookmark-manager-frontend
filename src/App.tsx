@@ -11,6 +11,8 @@ import {ImportText} from "./utilities/ImportText";
 import {useBookmarksUpload} from "./dataAccess/workerApi/useBookmarksUpload";
 import {useBookmarkResummarize} from "./dataAccess/workerApi/useBookmarkResummarize";
 import {Button, Stack, TextField, Tooltip} from "@mui/material";
+import {EmbeddingControls} from "./EmbeddingControls";
+import {Bookmark, SimilarBookmarksDrawer} from "./SimilarBookmarksDrawer";
 
 const URL_QUERY = gql`
   query MyQuery {
@@ -24,17 +26,10 @@ const URL_QUERY = gql`
   }
 `;
 
-interface Bookmark {
-  id: number;
-  url: string;
-  title: string;
-  summary: string | null;
-  created_at: string;
-}
-
 function App() {
   const { data, refetch } = useQuery(URL_QUERY);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  const [similarId, setSimilarId] = useState<number | null>(null);
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -47,9 +42,9 @@ function App() {
   const rows: GridRowsProp<Bookmark> = urls;
 
   // Calculate Summary column width based on screen size
-  // Reserve space for other columns: ID(120) + Title(500) + URL(300) + Created At(150) + Actions(150) = 1220px
+  // Reserve space for other columns: ID(120) + Title(500) + URL(300) + Created At(150) + Actions(300) = 1370px
   // Use remaining space for Summary, with minimum of 300px and maximum based on screen width
-  const summaryWidth = Math.max(300, windowWidth - 1220 - 100); // 100px for padding/scrollbar
+  const summaryWidth = Math.max(300, windowWidth - 1370 - 100); // 100px for padding/scrollbar
 
   const columns: GridColDef<Bookmark>[] = [
     { field: "id", headerName: "ID", width: 120, resizable: true, filterable: true },
@@ -70,6 +65,8 @@ function App() {
     { field: "created_at", headerName: "Created At", width: 150, resizable: true , filterable: true},
     { field: "resummarize", headerName: "", width: 150, sortable: false, filterable: false,
       renderCell: (params) => (<ResummarizeButton url={params.row.url} />)},
+    { field: "similar", headerName: "", width: 150, sortable: false, filterable: false,
+      renderCell: (params) => (<Button variant="outlined" size="small" disabled={!params.row.summary?.trim()} onClick={() => setSimilarId(params.row.id)}>Find similar</Button>)},
   ];
   const { isAuthenticated } = useAuth0();
   const [searchText, setSearchText] = useState("");
@@ -102,6 +99,12 @@ function App() {
                 </Button>
                 <Button variant="outlined" onClick={() => refetch()}>Refresh</Button>
               </Stack>
+              <EmbeddingControls total={urls.length} eligible={urls.filter((item: Bookmark) => item.summary?.trim()).length} />
+              <SimilarBookmarksDrawer
+                bookmark={urls.find((item: Bookmark) => item.id === similarId) || null}
+                bookmarks={urls}
+                onClose={() => setSimilarId(null)}
+              />
               <DataGrid
                   rows={rows}
                   columns={columns}
